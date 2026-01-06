@@ -1,0 +1,1 @@
+ALTER TABLE "home_section" ALTER COLUMN "title" SET NOT NULL;

@@ -1,0 +1,1 @@
+ALTER TABLE "item_section" ADD COLUMN "title" varchar(300);

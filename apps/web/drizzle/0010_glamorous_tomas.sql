@@ -1,0 +1,1 @@
+ALTER TABLE "item_section" ALTER COLUMN "title" SET NOT NULL;

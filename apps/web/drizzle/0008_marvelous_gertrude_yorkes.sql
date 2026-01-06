@@ -1,0 +1,1 @@
+ALTER TABLE "banner_home" ADD COLUMN "created_at" timestamp DEFAULT now() NOT NULL;
