@@ -16,6 +16,7 @@
 	"scripts": {
 		"generate": "dotenv -e ../../.env -- drizzle-kit generate",
 		"migrate": "dotenv -e ../../.env -- drizzle-kit migrate",
+		"seed": "node --env-file=../../.env scripts/seed.mjs",
 		"studio": "dotenv -e ../../.env -- drizzle-kit studio",
 		"lint": "biome check",
 		"check-types": "tsc --noEmit"

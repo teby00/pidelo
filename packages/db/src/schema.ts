@@ -52,6 +52,42 @@ export const inventoryMovementTypeEnum = pgEnum("inventory_movement_type", [
 	"damaged",
 ]);
 
+export const orderStatusEnum = pgEnum("order_status", [
+	"confirmed",
+	"preparing",
+	"out_for_delivery",
+	"delivered",
+	"completed",
+	"delivery_incident",
+	"rescheduled",
+	"delivery_failed",
+	"cancelled",
+]);
+
+export const cashStatusEnum = pgEnum("cash_status", [
+	"awaiting_collection",
+	"collected",
+	"collection_failed",
+	"handed_over",
+	"not_required",
+]);
+
+export const deliveryIncidentCategoryEnum = pgEnum(
+	"delivery_incident_category",
+	["customer", "operations"],
+);
+
+export const inventoryReservationStatusEnum = pgEnum(
+	"inventory_reservation_status",
+	["active", "released", "consumed"],
+);
+
+export const settlementStatusEnum = pgEnum("settlement_status", [
+	"pending",
+	"paid",
+	"cancelled",
+]);
+
 /* -------------------------------------------------------------------------- */
 /* Identidad (Better Auth)                                                    */
 /* -------------------------------------------------------------------------- */
@@ -615,6 +651,9 @@ export const inventoryMovements = pgTable(
 			() => withdrawalRequests.id,
 			{ onDelete: "set null" },
 		),
+		orderId: text("order_id").references(() => orders.id, {
+			onDelete: "set null",
+		}),
 		createdByUserId: text("created_by_user_id")
 			.notNull()
 			.references(() => user.id, { onDelete: "restrict" }),
@@ -782,6 +821,358 @@ export const withdrawalRequestItemsRelations = relations(
 );
 
 /* -------------------------------------------------------------------------- */
+/* Tarifas de entrega                                                         */
+/* -------------------------------------------------------------------------- */
+
+export const deliveryZones = pgTable("delivery_zones", {
+	id: text("id")
+		.$defaultFn(() => createId())
+		.primaryKey(),
+	name: varchar("name", { length: 80 }).notNull().unique(),
+	active: boolean("active").default(true).notNull(),
+	createdAt: timestamp("created_at", { mode: "date" })
+		.defaultNow()
+		.notNull(),
+});
+
+/**
+ * Tarifa de entrega para una zona y un rango de peso. Los rangos son
+ * inclusivos por abajo y exclusivos por arriba; `maxWeightGrams` nulo
+ * representa el último tramo sin límite.
+ */
+export const deliveryRates = pgTable(
+	"delivery_rates",
+	{
+		id: text("id")
+			.$defaultFn(() => createId())
+			.primaryKey(),
+		zoneId: text("zone_id")
+			.notNull()
+			.references(() => deliveryZones.id, { onDelete: "cascade" }),
+		minWeightGrams: integer("min_weight_grams").notNull(),
+		maxWeightGrams: integer("max_weight_grams"),
+		feeCents: integer("fee_cents").notNull(),
+		currency: varchar("currency", { length: 3 }).default("CUP").notNull(),
+		active: boolean("active").default(true).notNull(),
+		validFrom: timestamp("valid_from", { mode: "date" })
+			.defaultNow()
+			.notNull(),
+		createdAt: timestamp("created_at", { mode: "date" })
+			.defaultNow()
+			.notNull(),
+	},
+	(table) => [
+		index("delivery_rates_zone_idx").on(table.zoneId),
+		unique("delivery_rates_zone_range_idx").on(
+			table.zoneId,
+			table.minWeightGrams,
+			table.validFrom,
+		),
+	],
+);
+
+/* -------------------------------------------------------------------------- */
+/* Órdenes                                                                    */
+/* -------------------------------------------------------------------------- */
+
+export const orders = pgTable(
+	"orders",
+	{
+		id: text("id")
+			.$defaultFn(() => createId())
+			.primaryKey(),
+		customerUserId: text("customer_user_id")
+			.notNull()
+			.references(() => user.id, { onDelete: "restrict" }),
+		status: orderStatusEnum("status").default("confirmed").notNull(),
+		cashStatus: cashStatusEnum("cash_status")
+			.default("awaiting_collection")
+			.notNull(),
+		currency: varchar("currency", { length: 3 }).default("CUP").notNull(),
+
+		subtotalCents: integer("subtotal_cents").notNull(),
+		deliveryFeeCents: integer("delivery_fee_cents").default(0).notNull(),
+		totalCents: integer("total_cents").notNull(),
+		totalWeightGrams: integer("total_weight_grams").notNull(),
+
+		deliveryZoneId: text("delivery_zone_id")
+			.notNull()
+			.references(() => deliveryZones.id, { onDelete: "restrict" }),
+		deliveryZoneName: varchar("delivery_zone_name", { length: 80 }).notNull(),
+		deliveryAddress: text("delivery_address").notNull(),
+		deliveryNotes: text("delivery_notes"),
+		recipientName: varchar("recipient_name", { length: 120 }).notNull(),
+		recipientPhone: varchar("recipient_phone", { length: 20 }),
+		courierName: varchar("courier_name", { length: 120 }),
+
+		commissionBasisPoints: integer("commission_basis_points")
+			.default(1500)
+			.notNull(),
+		commissionCents: integer("commission_cents").default(0).notNull(),
+		businessNetCents: integer("business_net_cents").default(0).notNull(),
+
+		confirmedAt: timestamp("confirmed_at", { mode: "date" })
+			.defaultNow()
+			.notNull(),
+		preparedAt: timestamp("prepared_at", { mode: "date" }),
+		dispatchedAt: timestamp("dispatched_at", { mode: "date" }),
+		deliveredAt: timestamp("delivered_at", { mode: "date" }),
+		completedAt: timestamp("completed_at", { mode: "date" }),
+		cancelledAt: timestamp("cancelled_at", { mode: "date" }),
+		cancelledReason: text("cancelled_reason"),
+		createdAt: timestamp("created_at", { mode: "date" })
+			.defaultNow()
+			.notNull(),
+		updatedAt: timestamp("updated_at", { mode: "date" })
+			.defaultNow()
+			.$onUpdate(() => new Date())
+			.notNull(),
+	},
+	(table) => [
+		index("orders_customer_idx").on(table.customerUserId),
+		index("orders_status_idx").on(table.status),
+		index("orders_zone_idx").on(table.deliveryZoneId),
+	],
+);
+
+export const orderItems = pgTable(
+	"order_items",
+	{
+		id: text("id")
+			.$defaultFn(() => createId())
+			.primaryKey(),
+		orderId: text("order_id")
+			.notNull()
+			.references(() => orders.id, { onDelete: "cascade" }),
+		organizationId: text("organization_id")
+			.notNull()
+			.references(() => organization.id, { onDelete: "restrict" }),
+		productId: text("product_id")
+			.notNull()
+			.references(() => products.id, { onDelete: "restrict" }),
+		variantId: text("variant_id")
+			.notNull()
+			.references(() => variants.id, { onDelete: "restrict" }),
+
+		productTitle: varchar("product_title", { length: 120 }).notNull(),
+		variantSku: varchar("variant_sku", { length: 60 }).notNull(),
+		unitPriceCents: integer("unit_price_cents").notNull(),
+		weightGrams: integer("weight_grams").notNull(),
+		quantity: integer("quantity").notNull(),
+
+		lineGrossCents: integer("line_gross_cents").notNull(),
+		commissionBasisPoints: integer("commission_basis_points").notNull(),
+		commissionCents: integer("commission_cents").notNull(),
+		lineNetCents: integer("line_net_cents").notNull(),
+		createdAt: timestamp("created_at", { mode: "date" })
+			.defaultNow()
+			.notNull(),
+	},
+	(table) => [
+		index("order_items_order_idx").on(table.orderId),
+		index("order_items_organization_idx").on(table.organizationId),
+	],
+);
+
+export const orderStatusHistory = pgTable(
+	"order_status_history",
+	{
+		id: text("id")
+			.$defaultFn(() => createId())
+			.primaryKey(),
+		orderId: text("order_id")
+			.notNull()
+			.references(() => orders.id, { onDelete: "cascade" }),
+		status: orderStatusEnum("status").notNull(),
+		note: text("note"),
+		createdByUserId: text("created_by_user_id").references(() => user.id, {
+			onDelete: "set null",
+		}),
+		createdAt: timestamp("created_at", { mode: "date" })
+			.defaultNow()
+			.notNull(),
+	},
+	(table) => [index("order_status_history_order_idx").on(table.orderId)],
+);
+
+/** Reservas de inventario asociadas a una orden. */
+export const inventoryReservations = pgTable(
+	"inventory_reservations",
+	{
+		id: text("id")
+			.$defaultFn(() => createId())
+			.primaryKey(),
+		orderId: text("order_id")
+			.notNull()
+			.references(() => orders.id, { onDelete: "cascade" }),
+		warehouseId: text("warehouse_id")
+			.notNull()
+			.references(() => warehouse.id, { onDelete: "restrict" }),
+		organizationId: text("organization_id")
+			.notNull()
+			.references(() => organization.id, { onDelete: "restrict" }),
+		variantId: text("variant_id")
+			.notNull()
+			.references(() => variants.id, { onDelete: "restrict" }),
+		quantity: integer("quantity").notNull(),
+		status: inventoryReservationStatusEnum("status")
+			.default("active")
+			.notNull(),
+		createdAt: timestamp("created_at", { mode: "date" })
+			.defaultNow()
+			.notNull(),
+		releasedAt: timestamp("released_at", { mode: "date" }),
+	},
+	(table) => [
+		index("inventory_reservations_order_idx").on(table.orderId),
+	],
+);
+
+/* -------------------------------------------------------------------------- */
+/* Cobro en efectivo y entregas                                              */
+/* -------------------------------------------------------------------------- */
+
+export const cashCollections = pgTable("cash_collections", {
+	id: text("id")
+		.$defaultFn(() => createId())
+		.primaryKey(),
+	orderId: text("order_id")
+		.notNull()
+		.unique()
+		.references(() => orders.id, { onDelete: "cascade" }),
+	amountCents: integer("amount_cents").notNull(),
+	currency: varchar("currency", { length: 3 }).default("CUP").notNull(),
+	collectedByUserId: text("collected_by_user_id")
+		.notNull()
+		.references(() => user.id, { onDelete: "restrict" }),
+	collectedAt: timestamp("collected_at", { mode: "date" })
+		.defaultNow()
+		.notNull(),
+	notes: text("notes"),
+});
+
+export const cashHandovers = pgTable("cash_handovers", {
+	id: text("id")
+		.$defaultFn(() => createId())
+		.primaryKey(),
+	collectionId: text("collection_id")
+		.notNull()
+		.references(() => cashCollections.id, { onDelete: "cascade" }),
+	orderId: text("order_id")
+		.notNull()
+		.references(() => orders.id, { onDelete: "cascade" }),
+	amountCents: integer("amount_cents").notNull(),
+	handedOverByUserId: text("handed_over_by_user_id")
+		.notNull()
+		.references(() => user.id, { onDelete: "restrict" }),
+	receivedByUserId: text("received_by_user_id").references(() => user.id, {
+		onDelete: "set null",
+	}),
+	handedAt: timestamp("handed_at", { mode: "date" })
+		.defaultNow()
+		.notNull(),
+	notes: text("notes"),
+});
+
+export const deliveryAttempts = pgTable(
+	"delivery_attempts",
+	{
+		id: text("id")
+			.$defaultFn(() => createId())
+			.primaryKey(),
+		orderId: text("order_id")
+			.notNull()
+			.references(() => orders.id, { onDelete: "cascade" }),
+		attemptNumber: integer("attempt_number").notNull(),
+		category: deliveryIncidentCategoryEnum("category").notNull(),
+		reason: text("reason").notNull(),
+		notes: text("notes"),
+		courierName: varchar("courier_name", { length: 120 }),
+		createdByUserId: text("created_by_user_id")
+			.notNull()
+			.references(() => user.id, { onDelete: "restrict" }),
+		createdAt: timestamp("created_at", { mode: "date" })
+			.defaultNow()
+			.notNull(),
+	},
+	(table) => [index("delivery_attempts_order_idx").on(table.orderId)],
+);
+
+export const customerWarnings = pgTable(
+	"customer_warnings",
+	{
+		id: text("id")
+			.$defaultFn(() => createId())
+			.primaryKey(),
+		customerUserId: text("customer_user_id")
+			.notNull()
+			.references(() => user.id, { onDelete: "cascade" }),
+		orderId: text("order_id").references(() => orders.id, {
+			onDelete: "set null",
+		}),
+		reason: text("reason").notNull(),
+		active: boolean("active").default(true).notNull(),
+		consumedAt: timestamp("consumed_at", { mode: "date" }),
+		createdAt: timestamp("created_at", { mode: "date" })
+			.defaultNow()
+			.notNull(),
+	},
+	(table) => [index("customer_warnings_customer_idx").on(table.customerUserId)],
+);
+
+/* -------------------------------------------------------------------------- */
+/* Liquidaciones de negocio                                                   */
+/* -------------------------------------------------------------------------- */
+
+export const businessSettlements = pgTable(
+	"business_settlements",
+	{
+		id: text("id")
+			.$defaultFn(() => createId())
+			.primaryKey(),
+		organizationId: text("organization_id")
+			.notNull()
+			.references(() => organization.id, { onDelete: "restrict" }),
+		periodStart: timestamp("period_start", { mode: "date" }).notNull(),
+		periodEnd: timestamp("period_end", { mode: "date" }).notNull(),
+		grossCents: integer("gross_cents").notNull(),
+		commissionCents: integer("commission_cents").notNull(),
+		netCents: integer("net_cents").notNull(),
+		status: settlementStatusEnum("status").default("pending").notNull(),
+		reference: text("reference"),
+		notes: text("notes"),
+		createdByUserId: text("created_by_user_id")
+			.notNull()
+			.references(() => user.id, { onDelete: "restrict" }),
+		paidAt: timestamp("paid_at", { mode: "date" }),
+		createdAt: timestamp("created_at", { mode: "date" })
+			.defaultNow()
+			.notNull(),
+	},
+	(table) => [
+		index("business_settlements_organization_idx").on(table.organizationId),
+	],
+);
+
+export const businessSettlementLines = pgTable(
+	"business_settlement_lines",
+	{
+		id: text("id")
+			.$defaultFn(() => createId())
+			.primaryKey(),
+		settlementId: text("settlement_id")
+			.notNull()
+			.references(() => businessSettlements.id, { onDelete: "cascade" }),
+		orderItemId: text("order_item_id")
+			.notNull()
+			.references(() => orderItems.id, { onDelete: "restrict" }),
+		grossCents: integer("gross_cents").notNull(),
+		commissionCents: integer("commission_cents").notNull(),
+		netCents: integer("net_cents").notNull(),
+	},
+);
+
+/* -------------------------------------------------------------------------- */
 /* Tipos inferidos                                                            */
 /* -------------------------------------------------------------------------- */
 
@@ -797,3 +1188,16 @@ export type WithdrawalRequest = typeof withdrawalRequests.$inferSelect;
 export type WithdrawalRequestItem = typeof withdrawalRequestItems.$inferSelect;
 export type Product = typeof products.$inferSelect;
 export type Variant = typeof variants.$inferSelect;
+
+export type DeliveryZone = typeof deliveryZones.$inferSelect;
+export type DeliveryRate = typeof deliveryRates.$inferSelect;
+export type Order = typeof orders.$inferSelect;
+export type OrderItem = typeof orderItems.$inferSelect;
+export type OrderStatusHistory = typeof orderStatusHistory.$inferSelect;
+export type InventoryReservation = typeof inventoryReservations.$inferSelect;
+export type CashCollection = typeof cashCollections.$inferSelect;
+export type CashHandover = typeof cashHandovers.$inferSelect;
+export type DeliveryAttempt = typeof deliveryAttempts.$inferSelect;
+export type CustomerWarning = typeof customerWarnings.$inferSelect;
+export type BusinessSettlement = typeof businessSettlements.$inferSelect;
+export type BusinessSettlementLine = typeof businessSettlementLines.$inferSelect;

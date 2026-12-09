@@ -21,6 +21,42 @@ import {
 	reserveStock,
 } from "./inventory-store";
 
+async function loadDetail(
+	request: typeof withdrawalRequests.$inferSelect,
+	organizationName: string | null = null,
+): Promise<WithdrawalRequestDetail> {
+	const lines = await db
+		.select({
+			id: withdrawalRequestItems.id,
+			variantId: withdrawalRequestItems.variantId,
+			productTitle: products.title,
+			variantSku: variants.sku,
+			requestedQuantity: withdrawalRequestItems.requestedQuantity,
+			preparedQuantity: withdrawalRequestItems.preparedQuantity,
+			withdrawnQuantity: withdrawalRequestItems.withdrawnQuantity,
+		})
+		.from(withdrawalRequestItems)
+		.innerJoin(variants, eq(withdrawalRequestItems.variantId, variants.id))
+		.innerJoin(products, eq(variants.productId, products.id))
+		.where(eq(withdrawalRequestItems.requestId, request.id))
+		.orderBy(asc(products.title));
+
+	return {
+		...request,
+		organizationName,
+		linesCount: lines.length,
+		totalRequested: lines.reduce(
+			(total, line) => total + line.requestedQuantity,
+			0,
+		),
+		totalWithdrawn: lines.reduce(
+			(total, line) => total + line.withdrawnQuantity,
+			0,
+		),
+		lines,
+	};
+}
+
 export const withdrawalRequestRepository: WithdrawalRequestRepository = {
 	async create(input) {
 		const variantIds = input.lines.map((line) => line.variantId);
@@ -160,35 +196,26 @@ export const withdrawalRequestRepository: WithdrawalRequestRepository = {
 
 		if (!request) return null;
 
-		const lines = await db
-			.select({
-				id: withdrawalRequestItems.id,
-				variantId: withdrawalRequestItems.variantId,
-				productTitle: products.title,
-				variantSku: variants.sku,
-				requestedQuantity: withdrawalRequestItems.requestedQuantity,
-				preparedQuantity: withdrawalRequestItems.preparedQuantity,
-				withdrawnQuantity: withdrawalRequestItems.withdrawnQuantity,
-			})
-			.from(withdrawalRequestItems)
-			.innerJoin(variants, eq(withdrawalRequestItems.variantId, variants.id))
-			.innerJoin(products, eq(variants.productId, products.id))
-			.where(eq(withdrawalRequestItems.requestId, request.id))
-			.orderBy(asc(products.title));
+		return loadDetail(request);
+	},
 
-		return {
-			...request,
-			linesCount: lines.length,
-			totalRequested: lines.reduce(
-				(total, line) => total + line.requestedQuantity,
-				0,
-			),
-			totalWithdrawn: lines.reduce(
-				(total, line) => total + line.withdrawnQuantity,
-				0,
-			),
-			lines,
-		};
+	async getDetailForPlatform(requestId) {
+		const [request] = await db
+			.select({
+				request: withdrawalRequests,
+				organizationName: organization.name,
+			})
+			.from(withdrawalRequests)
+			.innerJoin(
+				organization,
+				eq(withdrawalRequests.organizationId, organization.id),
+			)
+			.where(eq(withdrawalRequests.id, requestId))
+			.limit(1);
+
+		if (!request) return null;
+
+		return loadDetail(request.request, request.organizationName);
 	},
 
 	async getForReview(requestId) {
@@ -405,6 +432,7 @@ export const withdrawalRequestRepository: WithdrawalRequestRepository = {
 			(row): WithdrawalRequestSummary => ({
 				id: row.id,
 				organizationId: row.organizationId,
+				organizationName: row.organizationName,
 				status: row.status,
 				notes: row.notes,
 				createdAt: row.createdAt,

@@ -231,6 +231,56 @@ export async function prepareWithdrawalRequest(
 	});
 }
 
+/* -------------------------------------------------------------------------- */
+/* Operación de la plataforma                                                 */
+/* -------------------------------------------------------------------------- */
+
+export async function listPendingIntakeRequestsForPlatform(
+	repositories: Repositories,
+	actor: Actor,
+): Promise<IntakeRequestSummary[]> {
+	assertPlatformRole(actor);
+	return repositories.intakeRequests.listPendingForPlatform();
+}
+
+export async function getIntakeRequestForPlatform(
+	repositories: Repositories,
+	actor: Actor,
+	requestId: string,
+): Promise<IntakeRequestDetail> {
+	assertPlatformRole(actor);
+	const request = await repositories.intakeRequests.getDetailForPlatform(requestId);
+
+	if (!request) {
+		throw new NotFoundError("Solicitud de ingreso no encontrada.");
+	}
+
+	return request;
+}
+
+export async function listPendingWithdrawalsForPlatform(
+	repositories: Repositories,
+	actor: Actor,
+): Promise<WithdrawalRequestSummary[]> {
+	assertPlatformRole(actor);
+	return repositories.withdrawalRequests.listPendingForPlatform();
+}
+
+export async function getWithdrawalRequestForPlatform(
+	repositories: Repositories,
+	actor: Actor,
+	requestId: string,
+): Promise<WithdrawalRequestDetail> {
+	assertPlatformRole(actor);
+	const request = await repositories.withdrawalRequests.getDetailForPlatform(requestId);
+
+	if (!request) {
+		throw new NotFoundError("Solicitud de retiro no encontrada.");
+	}
+
+	return request;
+}
+
 export async function completeWithdrawalRequest(
 	repositories: Repositories,
 	actor: Actor,

@@ -1,34 +1,47 @@
 "use server";
 
-import { db, solicitudColaborador } from "@repo/db";
-import { revalidatePath } from "next/cache";
-import type { z } from "zod";
-import { identidadSchema, propositoSchema, sesionSchema } from "./shema";
+import { submitBusinessApplication } from "@repo/application";
+import { requireActor } from "@repo/auth/permissions";
+import { createRepositories } from "@repo/db";
+import { DomainError } from "@repo/domain";
+import { headers } from "next/headers";
 
-const formSchema = identidadSchema.merge(propositoSchema).merge(sesionSchema);
+export type SubmitBusinessApplicationResult = {
+	data: { organizationId: string } | null;
+	error: string | null;
+};
 
-export async function addSolicitudColaborador(
-	data: z.infer<typeof formSchema>,
-) {
-	const { userId, name, phone, message } = data;
-
+export async function submitBusinessApplicationAction(input: {
+	name: string;
+	email?: string;
+	phone?: string;
+	address?: string;
+	message: string;
+}): Promise<SubmitBusinessApplicationResult> {
 	try {
-		await db.insert(solicitudColaborador).values({
-			userId,
-			name,
-			phone,
-			message,
-			status: "pending",
-			createdAt: new Date(),
-		});
+		const actor = await requireActor(await headers());
+		const result = await submitBusinessApplication(
+			createRepositories(),
+			actor,
+			{
+				name: input.name,
+				description: input.message,
+				phone: input.phone || null,
+				address: input.address || null,
+				contactEmail: input.email || null,
+			},
+		);
+
+		return { data: result, error: null };
 	} catch (error) {
+		if (error instanceof DomainError) {
+			return { data: null, error: error.message };
+		}
+
+		console.error(error);
 		return {
-			message: "Error de base de datos: no se pudo crear la solicitud.",
+			data: null,
+			error: "No se pudo enviar la solicitud. Inténtalo de nuevo.",
 		};
 	}
-
-	revalidatePath("/(site)/partnerships");
-	return {
-		message: "Solicitud de colaboración enviada con éxito.",
-	};
 }

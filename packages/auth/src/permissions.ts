@@ -1,4 +1,8 @@
-import { type Actor, assertOrganizationPermission } from "@repo/application";
+import {
+	type Actor,
+	assertOrganizationPermission,
+	assertPlatformRole,
+} from "@repo/application";
 import { db, eq, member, user } from "@repo/db";
 import {
 	type BusinessPermission,
@@ -29,9 +33,23 @@ export async function getActor(headers: Headers): Promise<Actor | null> {
 		.from(member)
 		.where(eq(member.userId, session.user.id));
 
+	/**
+	 * El equipo de Pídelo se define por el rol de plataforma en la base de
+	 * datos o por la lista de correos configurada en `PLATFORM_ADMIN_EMAILS`.
+	 * Así se puede habilitar un administrador sin tocar la base a mano.
+	 */
+	const adminEmails = (process.env.PLATFORM_ADMIN_EMAILS ?? "")
+		.split(",")
+		.map((email) => email.trim().toLowerCase())
+		.filter(Boolean);
+
+	const isPlatformAdmin =
+		platformUser?.role === "ADMIN" ||
+		adminEmails.includes((session.user.email ?? "").toLowerCase());
+
 	return {
 		userId: session.user.id,
-		platformRole: platformUser?.role === "ADMIN" ? "ADMIN" : "USER",
+		platformRole: isPlatformAdmin ? "ADMIN" : "USER",
 		memberships: memberships
 			.filter(
 				(
@@ -60,6 +78,16 @@ export async function requireActor(headers: Headers): Promise<Actor> {
  * Valida la membresía al negocio activo y, si se indica, el permiso concreto
  * del rol (propietario/empleado).
  */
+/**
+ * Exige que el usuario validado sea administrador de la plataforma (equipo de
+ * Pídelo). Se usa en las rutas administrativas del panel.
+ */
+export async function requirePlatformAdmin(headers: Headers): Promise<Actor> {
+	const actor = await requireActor(headers);
+	assertPlatformRole(actor);
+	return actor;
+}
+
 export async function requireBusinessAccess(
 	headers: Headers,
 	organizationId: string,

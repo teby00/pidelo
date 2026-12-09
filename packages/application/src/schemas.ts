@@ -3,6 +3,30 @@ import { z } from "zod";
 const id = z.string().trim().min(1, "Identificador inválido.");
 const cents = z.number().int("El importe debe estar en centavos enteros.").min(0);
 
+export const businessApplicationSchema = z.object({
+	name: z
+		.string()
+		.trim()
+		.min(3, "El nombre del negocio debe tener al menos 3 caracteres.")
+		.max(80, "Máximo 80 caracteres."),
+	description: z
+		.string()
+		.trim()
+		.min(20, "Describe tu negocio con al menos 20 caracteres.")
+		.max(1000, "Máximo 1000 caracteres."),
+	phone: z.string().trim().max(20, "Máximo 20 caracteres.").nullable().default(null),
+	address: z.string().trim().max(200, "Máximo 200 caracteres.").nullable().default(null),
+	contactEmail: z
+		.union([z.email("Introduce un correo de contacto válido."), z.literal("")])
+		.nullable()
+		.default(null),
+});
+
+export const reviewBusinessSchema = z.object({
+	approved: z.boolean(),
+	rejectionReason: z.string().trim().max(500, "Máximo 500 caracteres.").nullable().default(null),
+});
+
 export const productImageSchema = z.object({
 	url: z.string().url(),
 	publicId: z.string().min(1),
@@ -121,6 +145,85 @@ export const removeCartItemSchema = z.object({
 	itemId: id,
 });
 
+export const createDeliveryZoneSchema = z.object({
+	name: z.string().trim().min(2, "El nombre de la zona es obligatorio.").max(80, "Máximo 80 caracteres."),
+});
+
+export const setDeliveryZoneActiveSchema = z.object({
+	zoneId: id,
+	active: z.boolean(),
+});
+
+export const createDeliveryRateSchema = z
+	.object({
+		zoneId: id,
+		minWeightGrams: z.number().int().min(0, "El peso mínimo no puede ser negativo."),
+		maxWeightGrams: z.number().int().positive().nullable().default(null),
+		feeCents: cents,
+	})
+	.refine((value) => value.maxWeightGrams === null || value.maxWeightGrams > value.minWeightGrams, {
+		message: "El peso máximo debe ser mayor que el mínimo.",
+	});
+
+export const deactivateDeliveryRateSchema = z.object({
+	rateId: id,
+});
+
+export const createOrderSchema = z.object({
+	zoneId: id,
+	address: z.string().trim().min(8, "Indica una dirección de entrega completa.").max(300, "Máximo 300 caracteres."),
+	recipientName: z.string().trim().min(3, "Indica el nombre de quien recibe.").max(120, "Máximo 120 caracteres."),
+	recipientPhone: z.string().trim().max(20, "Máximo 20 caracteres.").nullable().default(null),
+	notes: z.string().trim().max(500, "Máximo 500 caracteres.").nullable().default(null),
+});
+
+export const updateOrderStatusSchema = z.object({
+	orderId: id,
+	status: z.enum([
+		"confirmed",
+		"preparing",
+		"out_for_delivery",
+		"delivered",
+		"completed",
+		"delivery_incident",
+		"rescheduled",
+		"delivery_failed",
+		"cancelled",
+	]),
+	note: z.string().trim().max(500, "Máximo 500 caracteres.").nullable().default(null),
+});
+
+export const deliveryAttemptSchema = z.object({
+	orderId: id,
+	category: z.enum(["customer", "operations"]),
+	reason: z.string().trim().min(3, "Describe el motivo del intento fallido.").max(300, "Máximo 300 caracteres."),
+	notes: z.string().trim().max(500, "Máximo 500 caracteres.").nullable().default(null),
+	courierName: z.string().trim().max(120, "Máximo 120 caracteres.").nullable().default(null),
+});
+
+export const collectCashSchema = z.object({
+	orderId: id,
+	notes: z.string().trim().max(500, "Máximo 500 caracteres.").nullable().default(null),
+});
+
+export const handoverCashSchema = z.object({
+	orderId: id,
+	notes: z.string().trim().max(500, "Máximo 500 caracteres.").nullable().default(null),
+});
+
+export const createSettlementSchema = z.object({
+	organizationId: id,
+	notes: z.string().trim().max(500, "Máximo 500 caracteres.").nullable().default(null),
+});
+
+export type CreateDeliveryZoneInputDto = z.infer<typeof createDeliveryZoneSchema>;
+export type CreateDeliveryRateInputDto = z.infer<typeof createDeliveryRateSchema>;
+export type CreateOrderInputDto = z.infer<typeof createOrderSchema>;
+export type UpdateOrderStatusInputDto = z.infer<typeof updateOrderStatusSchema>;
+export type DeliveryAttemptInputDto = z.infer<typeof deliveryAttemptSchema>;
+
+export type BusinessApplicationInputDto = z.infer<typeof businessApplicationSchema>;
+export type ReviewBusinessInputDto = z.infer<typeof reviewBusinessSchema>;
 export type CreateProductInputDto = z.infer<typeof createProductSchema>;
 export type CreateIntakeRequestInputDto = z.infer<typeof createIntakeRequestSchema>;
 export type ReviewIntakeRequestInputDto = z.infer<typeof reviewIntakeRequestSchema>;

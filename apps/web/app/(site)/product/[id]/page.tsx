@@ -4,6 +4,8 @@ import { Gallery } from "@/components/Gallery";
 import { ProductPurchasePanel } from "@/components/product/product-purchase-panel";
 import { getProduct } from "./services";
 
+export const dynamic = "force-dynamic";
+
 export default async function DetailPage(props: PageProps<"/product/[id]">) {
 	const params = await props.params;
 	const { data } = await getProduct(params.id);
@@ -21,6 +23,12 @@ export default async function DetailPage(props: PageProps<"/product/[id]">) {
 
 	return (
 		<div className="relative flex flex-col gap-4 px-4 lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-8">
+			<Link
+				href="/products"
+				className="text-muted-foreground text-sm underline underline-offset-4 lg:col-span-2"
+			>
+				← Volver al catálogo
+			</Link>
 			<Gallery images={images} />
 			<div className="flex flex-col gap-4">
 				<div className="flex flex-col gap-1">

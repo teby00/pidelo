@@ -23,11 +23,49 @@ function toSummary(row: {
 	createdAt: Date;
 	reviewedAt: Date | null;
 	rejectionReason: string | null;
+	organizationName?: string | null;
 	linesCount: number;
 	totalRequested: number;
 	totalAccepted: number;
 }): IntakeRequestSummary {
 	return row;
+}
+
+async function loadDetail(
+	request: typeof intakeRequests.$inferSelect,
+	organizationName: string | null = null,
+): Promise<IntakeRequestDetail> {
+	const lines = await db
+		.select({
+			id: intakeRequestItems.id,
+			variantId: intakeRequestItems.variantId,
+			productTitle: products.title,
+			variantSku: variants.sku,
+			requestedQuantity: intakeRequestItems.requestedQuantity,
+			receivedQuantity: intakeRequestItems.receivedQuantity,
+			acceptedQuantity: intakeRequestItems.acceptedQuantity,
+			rejectionReason: intakeRequestItems.rejectionReason,
+		})
+		.from(intakeRequestItems)
+		.innerJoin(variants, eq(intakeRequestItems.variantId, variants.id))
+		.innerJoin(products, eq(variants.productId, products.id))
+		.where(eq(intakeRequestItems.requestId, request.id))
+		.orderBy(asc(products.title));
+
+	return {
+		...request,
+		organizationName,
+		linesCount: lines.length,
+		totalRequested: lines.reduce(
+			(total, line) => total + line.requestedQuantity,
+			0,
+		),
+		totalAccepted: lines.reduce(
+			(total, line) => total + line.acceptedQuantity,
+			0,
+		),
+		lines,
+	};
 }
 
 export const intakeRequestRepository: IntakeRequestRepository = {
@@ -126,36 +164,26 @@ export const intakeRequestRepository: IntakeRequestRepository = {
 
 		if (!request) return null;
 
-		const lines = await db
-			.select({
-				id: intakeRequestItems.id,
-				variantId: intakeRequestItems.variantId,
-				productTitle: products.title,
-				variantSku: variants.sku,
-				requestedQuantity: intakeRequestItems.requestedQuantity,
-				receivedQuantity: intakeRequestItems.receivedQuantity,
-				acceptedQuantity: intakeRequestItems.acceptedQuantity,
-				rejectionReason: intakeRequestItems.rejectionReason,
-			})
-			.from(intakeRequestItems)
-			.innerJoin(variants, eq(intakeRequestItems.variantId, variants.id))
-			.innerJoin(products, eq(variants.productId, products.id))
-			.where(eq(intakeRequestItems.requestId, request.id))
-			.orderBy(asc(products.title));
+		return loadDetail(request);
+	},
 
-		return {
-			...request,
-			linesCount: lines.length,
-			totalRequested: lines.reduce(
-				(total, line) => total + line.requestedQuantity,
-				0,
-			),
-			totalAccepted: lines.reduce(
-				(total, line) => total + line.acceptedQuantity,
-				0,
-			),
-			lines,
-		};
+	async getDetailForPlatform(requestId) {
+		const [request] = await db
+			.select({
+				request: intakeRequests,
+				organizationName: organization.name,
+			})
+			.from(intakeRequests)
+			.innerJoin(
+				organization,
+				eq(intakeRequests.organizationId, organization.id),
+			)
+			.where(eq(intakeRequests.id, requestId))
+			.limit(1);
+
+		if (!request) return null;
+
+		return loadDetail(request.request, request.organizationName);
 	},
 
 	async getForReview(requestId) {

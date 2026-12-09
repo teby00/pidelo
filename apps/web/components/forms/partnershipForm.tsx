@@ -2,7 +2,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { authClient } from "@repo/auth/client";
 import { CheckCircle } from "lucide-react";
-import { Fragment, useEffect, useTransition } from "react";
+import { Fragment, useState, useTransition } from "react";
 import {
 	Controller,
 	FormProvider,
@@ -11,7 +11,7 @@ import {
 } from "react-hook-form";
 import type * as z from "zod";
 import { GoogleIcon } from "@/app/(auth)/login/page";
-import { addSolicitudColaborador } from "@/app/(site)/partnerships/actions";
+import { submitBusinessApplicationAction } from "@/app/(site)/partnerships/actions";
 import {
 	identidadSchema,
 	propositoSchema,
@@ -57,38 +57,49 @@ export function PartnerForm() {
 
 	const { data: session } = authClient.useSession();
 
+	const [submitting, setSubmitting] = useState(false);
+	const [error, setError] = useState<string | null>(null);
+
 	const form = useForm({
 		mode: "onTouched",
 		resolver: zodResolver(stepper.current.schema),
 		defaultValues: {
-			userId: session?.user.id || "",
 			name: "",
 			email: "",
 			phone: "",
+			address: "",
 			message: "",
 		},
 	});
 
-	useEffect(() => {
-		if (session?.user.id) {
-			form.setValue("userId", session.user.id);
-		}
-	}, [session?.user.id, form.setValue]);
-
 	async function onSubmit() {
-		if (stepper.isLast) {
-			await addSolicitudColaborador(
-				form.getValues() as {
-					userId: string;
-					name: string;
-					email: string;
-					phone?: string;
-					message: string;
-				},
-			);
-		} else {
+		if (!stepper.isLast) {
 			stepper.next();
+			return;
 		}
+
+		setSubmitting(true);
+		setError(null);
+
+		const result = await submitBusinessApplicationAction(
+			form.getValues() as {
+				name: string;
+				email?: string;
+				phone?: string;
+				address?: string;
+				message: string;
+			},
+		);
+
+		if (result.error || !result.data) {
+			setError(result.error ?? "No se pudo enviar la solicitud.");
+			setSubmitting(false);
+			return;
+		}
+
+		const dashboardUrl =
+			process.env.NEXT_PUBLIC_DASHBOARD_URL ?? "http://localhost:3001";
+		window.location.href = `${dashboardUrl}/${result.data.organizationId}`;
 	}
 
 	const currentIndex = utils.getIndex(stepper.current.id);
@@ -142,18 +153,32 @@ export function PartnerForm() {
 						proposito: () => <PropositoComponent />,
 					})}
 
+					{error && (
+						<p className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
+							{error}
+						</p>
+					)}
+
 					<Field orientation="horizontal" className="justify-end">
 						<div className="flex justify-end gap-4">
 							<Button
 								type="button"
 								variant="secondary"
 								onClick={stepper.prev}
-								disabled={stepper.isFirst}
+								disabled={stepper.isFirst || submitting}
 							>
 								Atrás
 							</Button>
-							<Button type="submit" disabled={isNextDisabled}>
-								{stepper.isLast ? "Enviar solicitud" : "Siguiente"}
+							<Button type="submit" disabled={isNextDisabled || submitting}>
+								{submitting ? (
+									<>
+										<Spinner /> Enviando...
+									</>
+								) : stepper.isLast ? (
+									"Enviar solicitud"
+								) : (
+									"Siguiente"
+								)}
 							</Button>
 						</div>
 					</Field>

@@ -37,6 +37,7 @@ Desde la raíz:
 | Verificar tipos           | `pnpm check-types`        |
 | Generar migración         | `pnpm db:generate`        |
 | Aplicar migraciones       | `pnpm db:migrate`         |
+| Sembrar datos base        | `pnpm db:seed`            |
 | Abrir Drizzle Studio      | `pnpm db:studio`          |
 
 ## Variables de entorno
@@ -47,9 +48,23 @@ Crea un `.env` en la raíz con:
 DATABASE_URL=postgresql://...
 GOOGLE_CLIENT_ID=...
 GOOGLE_CLIENT_SECRET=...
+# Correos del equipo de Pídelo separados por coma. Quienes estén en esta
+# lista ven la sección /admin del panel para aprobar negocios y gestionar
+# ingresos/retiros del almacén. Alternativamente, asigna rol ADMIN al usuario.
+PLATFORM_ADMIN_EMAILS=admin@pidelo.app
 ```
 
+Después de migrar, ejecuta `pnpm db:seed` para crear el almacén central, las categorías base del catálogo y una zona de entrega con tramos de peso ilustrativos. Ajusta las tarifas reales en **Operación → Entregas** antes de recibir pedidos.
+
 Las credenciales de Neon, auth y Cloudinary no deben exponerse al cliente ni compartirse en el repositorio.
+
+### Flujo de compra (Fase 4)
+
+- El cliente arma su carrito en `apps/web`; el servidor recalcula precios, peso y stock.
+- Al confirmar en `/checkout` se crea la orden, se reserva inventario de cada negocio y se congela la comisión del 15% por línea.
+- Cada compra multi-negocio produce una sola orden con líneas atribuidas a cada negocio; cada panel ve únicamente sus líneas, bruto, comisión y neto.
+- El equipo de Pídelo gestiona el cumplimiento en **Operación → Pedidos** (preparación, reparto, entrega, incidencias), registra el cobro en efectivo y su rendición a contabilidad.
+- Las liquidaciones a negocios se crean en **Operación → Liquidaciones** a partir de ventas entregadas y cobradas, y cada negocio las consulta en su panel.
 
 ## Principios
 

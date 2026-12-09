@@ -135,6 +135,13 @@ export function ModalCarrito() {
 												>
 													{item.productTitle}
 												</Typography.Paragraph>
+												<Typography.Paragraph
+													color="muted"
+													size="xs"
+													className="truncate"
+												>
+													{item.organizationName}
+												</Typography.Paragraph>
 												{item.optionLabels.length > 0 && (
 													<Typography.Paragraph
 														color="muted"
@@ -147,6 +154,15 @@ export function ModalCarrito() {
 												<Typography.Paragraph color="muted" size="xs">
 													{formatCup(item.unitPriceCents)} c/u
 												</Typography.Paragraph>
+												{item.quantity > item.availableStock ? (
+													<Typography.Paragraph
+														size="xs"
+														className="text-danger"
+														role="alert"
+													>
+														Solo quedan {item.availableStock} unidades.
+													</Typography.Paragraph>
+												) : null}
 											</div>
 										</div>
 										<div className="flex shrink-0 flex-col items-end gap-2">
@@ -222,6 +238,9 @@ export function ModalCarrito() {
 							<Button
 								className="w-full"
 								isDisabled={!cart || cart.items.length === 0}
+								onClick={() => {
+									window.location.href = "/cart";
+								}}
 							>
 								Continuar con la compra
 							</Button>

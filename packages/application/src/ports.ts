@@ -1,8 +1,13 @@
 import type {
 	BusinessRole,
+	BusinessStatus,
+	CashStatus,
 	Currency,
+	DeliveryIncidentCategory,
 	IntakeRequestStatus,
 	InventoryMovementType,
+	OrderStatus,
+	SettlementStatus,
 	WithdrawalRequestStatus,
 } from "@repo/domain";
 
@@ -10,6 +15,42 @@ export type CategorySummary = {
 	id: string;
 	title: string;
 	slug: string;
+};
+
+export type BusinessSummary = {
+	id: string;
+	organizationId: string;
+	organizationName: string;
+	description: string;
+	phone: string | null;
+	address: string | null;
+	status: BusinessStatus;
+	submittedAt: Date;
+	reviewedAt: Date | null;
+	rejectionReason: string | null;
+};
+
+export type SubmitBusinessApplicationInput = {
+	userId: string;
+	name: string;
+	description: string;
+	phone: string | null;
+	address: string | null;
+	contactEmail: string | null;
+};
+
+export type BusinessRepository = {
+	submitApplication(input: SubmitBusinessApplicationInput): Promise<{ organizationId: string; businessId: string }>;
+	listPending(): Promise<BusinessSummary[]>;
+	listAll(): Promise<BusinessSummary[]>;
+	getByOrganizationId(organizationId: string): Promise<BusinessSummary | null>;
+	findForUser(userId: string): Promise<BusinessSummary | null>;
+	review(input: {
+		businessId: string;
+		reviewerUserId: string;
+		approved: boolean;
+		rejectionReason: string | null;
+	}): Promise<void>;
 };
 
 export type ProductListItem = {
@@ -147,6 +188,7 @@ export type IntakeRequestLineSummary = {
 export type IntakeRequestSummary = {
 	id: string;
 	organizationId: string;
+	organizationName?: string | null;
 	status: IntakeRequestStatus;
 	notes: string | null;
 	createdAt: Date;
@@ -175,6 +217,7 @@ export type IntakeRequestRepository = {
 		status: IntakeRequestStatus;
 		lines: Array<{ id: string; requestedQuantity: number }>;
 	} | null>;
+	getDetailForPlatform(requestId: string): Promise<IntakeRequestDetail | null>;
 	review(input: {
 		requestId: string;
 		reviewerUserId: string;
@@ -203,6 +246,7 @@ export type WithdrawalRequestLineSummary = {
 export type WithdrawalRequestSummary = {
 	id: string;
 	organizationId: string;
+	organizationName?: string | null;
 	status: WithdrawalRequestStatus;
 	notes: string | null;
 	createdAt: Date;
@@ -237,6 +281,7 @@ export type WithdrawalRequestRepository = {
 			preparedQuantity: number;
 		}>;
 	} | null>;
+	getDetailForPlatform(requestId: string): Promise<WithdrawalRequestDetail | null>;
 	prepare(input: {
 		requestId: string;
 		reviewerUserId: string;
@@ -372,13 +417,239 @@ export type CartRepository = {
 	getVariantSaleState(variantId: string): Promise<VariantSaleState | null>;
 };
 
+/* -------------------------------------------------------------------------- */
+/* Tarifas de entrega                                                        */
+/* -------------------------------------------------------------------------- */
+
+export type DeliveryRateView = {
+	id: string;
+	minWeightGrams: number;
+	maxWeightGrams: number | null;
+	feeCents: number;
+	active: boolean;
+	validFrom: Date;
+};
+
+export type DeliveryZoneView = {
+	id: string;
+	name: string;
+	active: boolean;
+	rates: DeliveryRateView[];
+};
+
+export type DeliveryZoneSummary = {
+	id: string;
+	name: string;
+	active: boolean;
+	ratesCount: number;
+};
+
+export type DeliveryZoneRepository = {
+	listActive(): Promise<DeliveryZoneView[]>;
+	listAll(): Promise<DeliveryZoneSummary[]>;
+	getDetail(zoneId: string): Promise<DeliveryZoneView | null>;
+	createZone(input: { name: string }): Promise<{ id: string }>;
+	setZoneActive(input: { zoneId: string; active: boolean }): Promise<void>;
+	createRate(input: {
+		zoneId: string;
+		minWeightGrams: number;
+		maxWeightGrams: number | null;
+		feeCents: number;
+	}): Promise<{ id: string }>;
+	deactivateRate(input: { rateId: string }): Promise<void>;
+};
+
+/* -------------------------------------------------------------------------- */
+/* Órdenes                                                                    */
+/* -------------------------------------------------------------------------- */
+
+export type OrderItemView = {
+	id: string;
+	organizationId: string;
+	productId: string;
+	variantId: string;
+	productTitle: string;
+	variantSku: string;
+	unitPriceCents: number;
+	weightGrams: number;
+	quantity: number;
+	lineGrossCents: number;
+	commissionBasisPoints: number;
+	commissionCents: number;
+	lineNetCents: number;
+	imageUrl: string | null;
+	optionLabels: string[];
+};
+
+export type OrderStatusHistoryView = {
+	id: string;
+	status: OrderStatus;
+	note: string | null;
+	createdAt: Date;
+};
+
+export type DeliveryAttemptView = {
+	id: string;
+	attemptNumber: number;
+	category: DeliveryIncidentCategory;
+	reason: string;
+	notes: string | null;
+	courierName: string | null;
+	createdAt: Date;
+};
+
+export type OrderCashCollectionView = {
+	amountCents: number;
+	collectedAt: Date;
+	notes: string | null;
+};
+
+export type OrderCashHandoverView = {
+	amountCents: number;
+	handedAt: Date;
+	notes: string | null;
+};
+
+export type OrderSummary = {
+	id: string;
+	status: OrderStatus;
+	cashStatus: CashStatus;
+	currency: Currency;
+	subtotalCents: number;
+	deliveryFeeCents: number;
+	totalCents: number;
+	totalWeightGrams: number;
+	deliveryZoneName: string;
+	deliveryAddress: string;
+	recipientName: string;
+	recipientPhone: string | null;
+	confirmedAt: Date;
+	createdAt: Date;
+	itemsCount: number;
+	organizationNames: string[];
+};
+
+export type OrderDetail = OrderSummary & {
+	customerUserId: string;
+	deliveryZoneId: string;
+	deliveryNotes: string | null;
+	courierName: string | null;
+	commissionBasisPoints: number;
+	commissionCents: number;
+	businessNetCents: number;
+	preparedAt: Date | null;
+	dispatchedAt: Date | null;
+	deliveredAt: Date | null;
+	completedAt: Date | null;
+	cancelledAt: Date | null;
+	cancelledReason: string | null;
+	items: OrderItemView[];
+	history: OrderStatusHistoryView[];
+	attempts: DeliveryAttemptView[];
+	cashCollection: OrderCashCollectionView | null;
+	cashHandover: OrderCashHandoverView | null;
+};
+
+export type CreateOrderInput = {
+	userId: string;
+	zoneId: string;
+	address: string;
+	recipientName: string;
+	recipientPhone: string | null;
+	notes: string | null;
+};
+
+export type OrderRepository = {
+	createFromCart(input: CreateOrderInput): Promise<{ orderId: string }>;
+	listForCustomer(userId: string): Promise<OrderSummary[]>;
+	getForCustomer(userId: string, orderId: string): Promise<OrderDetail | null>;
+	listForOrganization(organizationId: string): Promise<OrderSummary[]>;
+	getForOrganization(organizationId: string, orderId: string): Promise<OrderDetail | null>;
+	listForPlatform(): Promise<OrderSummary[]>;
+	getForPlatform(orderId: string): Promise<OrderDetail | null>;
+	updateStatus(input: {
+		orderId: string;
+		status: OrderStatus;
+		note: string | null;
+		actorUserId: string;
+	}): Promise<void>;
+	recordAttempt(input: {
+		orderId: string;
+		category: DeliveryIncidentCategory;
+		reason: string;
+		notes: string | null;
+		courierName: string | null;
+		actorUserId: string;
+	}): Promise<void>;
+	collectCash(input: { orderId: string; actorUserId: string; notes: string | null }): Promise<void>;
+	handOverCash(input: { orderId: string; actorUserId: string; notes: string | null }): Promise<void>;
+};
+
+/* -------------------------------------------------------------------------- */
+/* Liquidaciones                                                              */
+/* -------------------------------------------------------------------------- */
+
+export type SettlementLineView = {
+	orderItemId: string;
+	orderId: string;
+	productTitle: string;
+	lineGrossCents: number;
+	commissionCents: number;
+	lineNetCents: number;
+	createdAt: Date;
+};
+
+export type SettlementPreview = {
+	organizationId: string;
+	organizationName: string;
+	grossCents: number;
+	commissionCents: number;
+	netCents: number;
+	linesCount: number;
+	lines: SettlementLineView[];
+};
+
+export type SettlementSummary = {
+	id: string;
+	organizationId: string;
+	organizationName: string;
+	periodStart: Date;
+	periodEnd: Date;
+	grossCents: number;
+	commissionCents: number;
+	netCents: number;
+	status: SettlementStatus;
+	reference: string | null;
+	notes: string | null;
+	paidAt: Date | null;
+	createdAt: Date;
+};
+
+export type SettlementRepository = {
+	listPayable(organizationId: string): Promise<SettlementPreview>;
+	listForOrganization(organizationId: string): Promise<SettlementSummary[]>;
+	listForPlatform(): Promise<SettlementSummary[]>;
+	create(input: {
+		organizationId: string;
+		periodStart: Date;
+		periodEnd: Date;
+		createdByUserId: string;
+		notes: string | null;
+	}): Promise<{ id: string }>;
+	markPaid(input: { settlementId: string; actorUserId: string }): Promise<void>;
+};
+
 export type Repositories = {
+	business: BusinessRepository;
 	catalog: CatalogRepository;
 	inventory: InventoryRepository;
 	intakeRequests: IntakeRequestRepository;
 	withdrawalRequests: WithdrawalRequestRepository;
 	storefront: StorefrontRepository;
 	cart: CartRepository;
+	deliveryZones: DeliveryZoneRepository;
+	orders: OrderRepository;
+	settlements: SettlementRepository;
 };
 
 export type BusinessMemberSummary = {
