@@ -16,7 +16,7 @@ export const identidadSchema = z.object({
     .string("Introduzca un número de teléfono válido.")
     .refine(
       (val) => !val || (/^[0-9]+$/.test(val) && val.length === 8),
-      "Introduzca un número de teléfono válido."
+      "Introduzca un número de teléfono válido.",
     )
     .optional(),
 });

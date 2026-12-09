@@ -1,0 +1,39 @@
+{
+	"name": "@repo/db",
+	"version": "0.0.0",
+	"type": "module",
+	"private": true,
+	"exports": {
+		".": {
+			"types": "./src/index.ts",
+			"default": "./src/index.ts"
+		},
+		"./cuid2": {
+			"types": "./src/cuid2.ts",
+			"default": "./src/cuid2.ts"
+		}
+	},
+	"scripts": {
+		"generate": "dotenv -e ../../.env -- drizzle-kit generate",
+		"migrate": "dotenv -e ../../.env -- drizzle-kit migrate",
+		"studio": "dotenv -e ../../.env -- drizzle-kit studio",
+		"lint": "biome check",
+		"check-types": "tsc --noEmit"
+	},
+	"dependencies": {
+		"@repo/application": "workspace:*",
+		"@repo/domain": "workspace:*",
+		"drizzle-orm": "^0.44.6",
+		"pg": "^8.16.3",
+		"@paralleldrive/cuid2": "^3.1.0"
+	},
+	"devDependencies": {
+		"drizzle-kit": "^0.31.5",
+		"dotenv-cli": "^11.0.0",
+		"@types/node": "^20",
+		"@repo/biome-config": "workspace:*",
+		"@repo/typescript-config": "workspace:*",
+		"typescript": "^5.9.3",
+		"@types/pg": "^8.16.0"
+	}
+}

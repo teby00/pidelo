@@ -11,7 +11,7 @@ import {
 import { WordmarkIcon } from "@/components/logo";
 import { FloatingPaths } from "@/components/floating-paths";
 import { useTransition } from "react";
-import { createAuthClient } from "better-auth/client";
+import { createAuthClient } from "@repo/auth/extra-client";
 import { Spinner } from "@/components/ui/spinner";
 import Link from "next/link";
 const authClient = createAuthClient();
@@ -27,7 +27,7 @@ export default function LoginPage() {
   return (
     <main className="relative md:h-screen md:overflow-hidden lg:grid lg:grid-cols-2">
       <div className="bg-muted/60 relative hidden h-full flex-col border-r p-10 lg:flex">
-        <div className="from-background absolute inset-0 z-10 bg-gradient-to-t to-transparent" />
+        <div className="from-background absolute inset-0 z-10 bg-linear-to-t to-transparent" />
         <WordmarkIcon className="mr-auto h-5" />
 
         <div className="z-10 mt-auto">

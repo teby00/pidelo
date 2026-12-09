@@ -1,21 +1,31 @@
 {
-  "name": "my-turborepo",
+  "name": "pidelo",
   "private": true,
   "scripts": {
     "build": "turbo run build",
     "dev": "turbo run dev",
     "lint": "turbo run lint",
-    "format": "prettier --write \"**/*.{ts,tsx,md}\"",
-    "check-types": "turbo run check-types"
+    "format": "biome format --write .",
+    "format:check": "biome format .",
+    "check-types": "turbo run check-types",
+    "db:generate": "pnpm --filter @repo/db generate",
+    "db:migrate": "pnpm --filter @repo/db migrate",
+    "db:studio": "pnpm --filter @repo/db studio"
   },
   "devDependencies": {
     "@biomejs/biome": "2.3.8",
-    "prettier": "^3.7.4",
     "turbo": "^2.7.1",
     "typescript": "5.9.2"
   },
+  "pnpm": {
+    "overrides": {
+      "@types/react": "19.2.2",
+      "@types/react-dom": "19.2.2",
+      "zod": "4.4.3"
+    }
+  },
   "packageManager": "pnpm@10.26.1",
   "engines": {
-    "node": ">=18"
+    "node": ">=20"
   }
 }

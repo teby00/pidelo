@@ -1,12 +1,14 @@
-import { eq, type InferSelectModel, sql } from "drizzle-orm";
-import { db } from "@/db/initial";
 import {
+  db,
+  eq,
+  type InferSelectModel,
+  sql,
   bannerHome,
   homeSection,
   images,
   itemSection,
   itemSectionHomeSection,
-} from "@/db/schema";
+} from "@repo/db";
 
 export async function getBanners() {
   try {
@@ -54,11 +56,11 @@ export async function getSections() {
       .from(homeSection)
       .innerJoin(
         itemSectionHomeSection,
-        eq(homeSection.id, itemSectionHomeSection.homeSectionId)
+        eq(homeSection.id, itemSectionHomeSection.homeSectionId),
       )
       .innerJoin(
         itemSection,
-        eq(itemSection.id, itemSectionHomeSection.itemSectionId)
+        eq(itemSection.id, itemSectionHomeSection.itemSectionId),
       )
       .innerJoin(images, eq(itemSection.imageId, images.id))
       .groupBy(homeSection.id);

@@ -13,7 +13,6 @@ import {
   PlugIcon,
   RotateCcw,
   Shield,
-  ShoppingCart,
   Star,
   UserPlusIcon,
   Users,
@@ -37,10 +36,12 @@ import {
   NavigationMenuLink,
 } from "@/components/ui/navigation-menu";
 import { useScroll } from "@/hooks/use-scroll";
-import { authClient } from "@/lib/auth-client";
+import { authClient } from "@repo/auth/client";
 import { cn } from "@/lib/utils";
 import { SearchForm } from "./forms/searchForm";
 import { Avatar, AvatarFallback, AvatarImage } from "./ui/avatar";
+import Logo from "@repo/brand-assets/logo.svg";
+import { ModalCarrito } from "./modal-carrito";
 
 type LinkItem = {
   title: string;
@@ -69,26 +70,26 @@ export function Header() {
   return (
     <header
       className={cn("sticky top-0 z-50 w-full border-b border-transparent", {
-        "bg-background/95 supports-[backdrop-filter]:bg-background/50 border-border backdrop-blur-lg":
+        "bg-background/95 supports-backdrop-filter:bg-background/50 border-border backdrop-blur-lg":
           scrolled,
       })}
     >
       <nav className="mx-auto flex h-14 w-full max-w-5xl items-center justify-between px-4">
         <div className="flex items-center gap-5">
           <Link href="/" className="hover:bg-accent rounded-md">
-            <Image
-              src="/logo.svg"
-              width={35}
-              height={35}
-              alt="Logo de pidelo"
-            />
+            <Image src={Logo.src} width={35} height={35} alt="Logo de pidelo" />
+          </Link>
+          <Link
+            href="/products"
+            className="text-muted-foreground hover:text-foreground hidden text-sm font-medium md:block"
+          >
+            Catálogo
           </Link>
         </div>
         <SearchForm />
         <div className="flex items-center gap-2">
-          <Button isIconOnly variant="tertiary">
-            <ShoppingCart />
-          </Button>
+          <ModalCarrito />
+
           {session?.user.id ? (
             <DropdownMenu>
               <DropdownMenuTrigger>
@@ -107,7 +108,9 @@ export function Header() {
                 {session.user.organizationId && (
                   <DropdownMenuItem
                     onClick={() =>
-                      router.push(`/dashboard/${session.user.organizationId}`)
+                      router.push(
+                        `http://localhost:3001/${session.user.organizationId}`,
+                      )
                     }
                   >
                     Panel de administración
@@ -124,7 +127,7 @@ export function Header() {
           ) : (
             <div className="hidden items-center gap-2 md:flex">
               <Link href="/login">
-                <Button variant="outline">Iniciar sesión</Button>
+                <Button variant="tertiary">Iniciar sesión</Button>
               </Link>
               <Link href="/register">
                 <Button>Comenzar</Button>
@@ -132,8 +135,8 @@ export function Header() {
             </div>
           )}
           <Button
-            size="icon"
-            variant="outline"
+            variant="tertiary"
+            isIconOnly
             onClick={() => setOpen(!open)}
             className="md:hidden"
             aria-expanded={open}
@@ -166,7 +169,7 @@ export function Header() {
         {!session?.user.id && (
           <div className="flex flex-col gap-2">
             <Link href="/login">
-              <Button variant="outline" className="w-full bg-transparent">
+              <Button variant="tertiary" className="w-full bg-transparent">
                 Iniciar sesión
               </Button>
             </Link>
@@ -191,8 +194,8 @@ function MobileMenu({ open, children, className, ...props }: MobileMenuProps) {
     <div
       id="mobile-menu"
       className={cn(
-        "bg-background/95 supports-[backdrop-filter]:bg-background/50 backdrop-blur-lg",
-        "fixed top-14 right-0 bottom-0 left-0 z-40 flex flex-col overflow-hidden border-y md:hidden"
+        "bg-background/95 supports-backdrop-filter:bg-background/50 backdrop-blur-lg",
+        "fixed top-14 right-0 bottom-0 left-0 z-40 flex flex-col overflow-hidden border-y md:hidden",
       )}
     >
       <div
@@ -200,14 +203,14 @@ function MobileMenu({ open, children, className, ...props }: MobileMenuProps) {
         className={cn(
           "data-[slot=open]:animate-in data-[slot=open]:zoom-in-97 ease-out",
           "size-full p-4",
-          className
+          className,
         )}
         {...props}
       >
         {children}
       </div>
     </div>,
-    document.body
+    document.body,
   );
 }
 

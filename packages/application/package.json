@@ -1,0 +1,25 @@
+{
+	"name": "@repo/application",
+	"version": "0.0.0",
+	"type": "module",
+	"private": true,
+	"exports": {
+		".": {
+			"types": "./src/index.ts",
+			"default": "./src/index.ts"
+		}
+	},
+	"scripts": {
+		"lint": "biome check",
+		"check-types": "tsc --noEmit"
+	},
+	"dependencies": {
+		"@repo/domain": "workspace:*",
+		"zod": "^3.25.76"
+	},
+	"devDependencies": {
+		"@repo/biome-config": "workspace:*",
+		"@repo/typescript-config": "workspace:*",
+		"typescript": "^5.9.3"
+	}
+}
